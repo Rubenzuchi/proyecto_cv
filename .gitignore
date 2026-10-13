@@ -1,0 +1,9 @@
+# Ignorar el entorno virtual de Python
+env_ocr/
+venv/
+__pycache__/
+
+# Ignorar la carpeta de datos e imágenes pesadas
+data/
+*.zip
+*.tar.gz
