@@ -2,11 +2,11 @@ import os
 from PIL import Image
 from torch.utils.data import Dataset
 
-# Create a class that inheritates from class Dataset (PyTorch)
+# Create a class that inherits from class Dataset (PyTorch)
 class OCRDataset(Dataset):
 
     # Just execute one time when dataset is created
-    def __init__(self, annotation_file, img_dir, processor, max_target_length=128):
+    def __init__(self, annotation_file, img_dir, processor, max_target_length=128, max_samples=None):
         self.img_dir = img_dir
         self.processor = processor
         self.max_target_length = max_target_length
@@ -14,7 +14,11 @@ class OCRDataset(Dataset):
 
         # Read the annotation file (i.e. train.easy)
         with open(annotation_file, 'r', encoding='utf-8') as f:
-            for line in f:
+            for line_idx, line in enumerate(f):
+                # Stop reading if we reached max_samples limit to protect CPU RAM
+                if max_samples and line_idx >= max_samples:
+                    break
+                
                 line = line.strip()
                 if not line:
                     continue
@@ -30,7 +34,7 @@ class OCRDataset(Dataset):
     def __len__(self):
         return len(self.samples)
 
-    # Is executed each time an image is asked by the neuronal network
+    # Is executed each time an image is asked by the neural network
     def __getitem__(self, idx):
         img_name, text = self.samples[idx]
         img_path = os.path.join(self.img_dir, img_name)
@@ -39,10 +43,10 @@ class OCRDataset(Dataset):
         try:
             image = Image.open(img_path).convert("RGB")
         except Exception as e:
-            print(f"Error cargando imagen {img_path}: {e}")
+            print(f"Error loading image {img_path}: {e}")
             image = Image.new("RGB", (384, 384), (255, 255, 255))
 
-        # 2. Preprocess the image for TrOCR (Resize/Normalización)
+        # 2. Preprocess the image for TrOCR (Resize/Normalization)
         pixel_values = self.processor(images=image, return_tensors="pt").pixel_values.squeeze(0)
 
         # 3. Tokenize the actual text for calculating the loss
@@ -53,7 +57,7 @@ class OCRDataset(Dataset):
             truncation=True
         ).input_ids
 
-        # Replace padding by -100 to not calculate loss over white space
+        # Replace padding by -100 to not calculate loss over whitespace
         labels = [label if label != self.processor.tokenizer.pad_token_id else -100 for label in labels]
 
         return {
