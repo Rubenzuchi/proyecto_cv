@@ -37,21 +37,23 @@ def train():
     model.config.decoder_start_token_id = processor.tokenizer.cls_token_id
     # ID that represents padding
     model.config.pad_token_id = processor.tokenizer.pad_token_id
+    # ID for EOS
+    model.config.eos_token_id = processor.tokenizer.eos_token_id
     # Vocabulary size
     model.config.vocab_size = model.config.decoder.vocab_size
 
-    # Load small dataset slice (100 samples)
+    # Load dataset
     train_dataset = OCRDataset(
-        annotation_file='data/b-mod_lines/train.easy',
+        annotation_file='data/b-mod_lines/train_all_fixed.txt',
         img_dir='data/b-mod_lines/lines',
         processor=processor,
-        max_samples=100
+        max_samples=30000
     )
 
     # Process images one by one
     train_loader = DataLoader(
         train_dataset, 
-        batch_size=1, 
+        batch_size=24, 
         shuffle=True, 
         collate_fn=collate_fn,
         num_workers=0
@@ -59,7 +61,7 @@ def train():
 
     # Only optimize trainable parameters (Decoder only)
     optimizer = AdamW(filter(lambda p: p.requires_grad, model.parameters()), lr=5e-5)
-    epochs = 1
+    epochs = 3
 
     print("\n" + "="*50)
     print("STARTING TROCR FINE-TUNING PROCESS")
@@ -97,6 +99,19 @@ def train():
         # Calculates avg loss
         avg_train_loss = train_loss / len(train_loader)
         print(f"\n---> EPOCH {epoch+1} SUMMARY: Average Loss = {avg_train_loss:.4f}\n")
+
+        epoch_output_dir = f"./saved_trocr_epoch_{epoch+1}"
+        os.makedirs(epoch_output_dir, exist_ok=True)
+        model.save_pretrained(epoch_output_dir)
+        processor.save_pretrained(epoch_output_dir)
+        print(f"Epoch's checkpoint {epoch+1} saved in {epoch_output_dir}\n")
+
+    output_dir = "./saved_trocr_model"
+    os.makedirs(output_dir, exist_ok=True)
+    print(f"Saving fine-tuned model and processor to {output_dir}...")
+    model.save_pretrained(output_dir)
+    processor.save_pretrained(output_dir)
+    print("Model saved successfully!")
 
 if __name__ == "__main__":
     train()

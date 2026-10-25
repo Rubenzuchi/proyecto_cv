@@ -13,20 +13,16 @@ class OCRDataset(Dataset):
         self.samples = []
 
         # Read the annotation file (i.e. train.easy)
-        with open(annotation_file, 'r', encoding='utf-8') as f:
-            for line_idx, line in enumerate(f):
-                # Stop reading if we reached max_samples limit to protect CPU RAM
-                if max_samples and line_idx >= max_samples:
-                    break
-                
-                line = line.strip()
-                if not line:
-                    continue
-                # Separate the image name and the actual transcription
-                parts = line.split(' ', 1)
+        with open(annotation_file, "r", encoding="utf-8") as f:
+            for line in f:
+            # Divide by \t
+                parts = line.strip().split("\t")
                 if len(parts) == 2:
-                    img_name, text = parts
-                    self.samples.append((img_name, text))
+                    image_path, label = parts[0], parts[1]
+                    self.samples.append((image_path, label))
+
+                if max_samples is not None and len(self.samples) >= max_samples:
+                    break
 
         print(f"Dataset correctly loaded from '{annotation_file}': {len(self.samples)} found samples.")
 
@@ -54,7 +50,8 @@ class OCRDataset(Dataset):
             text, 
             padding="max_length", 
             max_length=self.max_target_length,
-            truncation=True
+            truncation=True,
+            add_special_tokens=True  # Start and end tokens (BOS) and (EOS)
         ).input_ids
 
         # Replace padding by -100 to not calculate loss over whitespace

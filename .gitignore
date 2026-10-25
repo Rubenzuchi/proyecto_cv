@@ -5,3 +5,4 @@ data/
 *.zip
 *.tar.gz
 checkpoints/
+saved_trocr_model/
