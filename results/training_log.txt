@@ -1,0 +1,18 @@
+Console output of `python train.py --epocas 5 --salida <dir>` (Colab T4). Library warnings removed.
+Console messages are in Spanish ("época" = epoch, "perdida" = loss, "evaluando" = evaluating).
+Metrics are in % on the 13 validation paragraphs; cer_topado = capped CER.
+
+trainable params: 6,672,896 || all params: 859,658,816 || trainable%: 0.7762
+evaluando: 100% 13/13 [01:28<00:00,  6.84s/it]
+ANTES: {'cer': 42.2680412371134, 'cer_topado': 38.888888888888886, 'mediana': 38.11659192825112, 'wer': 87.00361010830325}
+época 1: 100% 109/109 [02:56<00:00,  1.62s/it, perdida=1.385]
+Época 1: {'cer': 36.54066437571592, 'cer_topado': 33.21878579610539, 'mediana': 32.06106870229008, 'wer': 69.67509025270758}
+época 2: 100% 109/109 [02:57<00:00,  1.62s/it, perdida=1.929]
+Época 2: {'cer': 32.76059564719358, 'cer_topado': 29.38144329896907, 'mediana': 27.3542600896861, 'wer': 64.98194945848375}
+época 3: 100% 109/109 [02:55<00:00,  1.61s/it, perdida=1.416]
+Época 3: {'cer': 30.870561282932417, 'cer_topado': 27.66323024054983, 'mediana': 28.78787878787879, 'wer': 60.28880866425993}
+época 4: 100% 109/109 [02:56<00:00,  1.62s/it, perdida=0.077]
+Época 4: {'cer': 32.07331042382589, 'cer_topado': 28.98052691867125, 'mediana': 29.545454545454547, 'wer': 61.01083032490975}
+época 5: 100% 109/109 [02:52<00:00,  1.59s/it, perdida=0.950]
+Época 5: {'cer': 32.932416953035506, 'cer_topado': 30.06872852233677, 'mediana': 28.03030303030303, 'wer': 60.64981949458483}
+Mejor modelo en <dir>: CER topado 27.66% (antes 38.89%)
