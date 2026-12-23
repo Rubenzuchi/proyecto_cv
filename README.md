@@ -54,7 +54,7 @@ Full details: [`report/report.pdf`](report/report.pdf) and [`results/summary.md`
 ├── data\_manifest/
 │   └── test\_paragraphs.json  # list of the 161 test paragraphs with checksums (no images)
 ├── splits/                   # ids of the paragraphs in train / val / heldout
-├── model/qwen1\_lora/         # the trained LoRA adapter (about 27 MB)
+├── model/                    # the trained LoRA adapter is attached to the Releases page (qwen1_lora.zip); unzip it into model/qwen1_lora/
 ├── results/
 │   ├── summary.md            # all result tables
 │   ├── training\_log.txt      # console output of the training run
