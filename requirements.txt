@@ -1,0 +1,7 @@
+transformers>=5.3
+peft
+jiwer
+pillow
+tqdm
+numpy
+gradio
