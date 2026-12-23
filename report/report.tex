@@ -1,0 +1,141 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2cm]{geometry}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{url}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{enumitem}
+\setlist{nosep,leftmargin=1.2em}
+\usepackage[hidelinks]{hyperref}
+\setlength{\parskip}{3pt}
+\setlength{\parindent}{0pt}
+
+\title{\vspace{-1cm}Fine-Tuning a Compact Vision-Language Model\\for Paragraph-Level Czech Handwriting Recognition}
+\author{Rubén Granados Ramírez \and Pablo Bertos Mateos}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-0.8cm}
+
+\begin{abstract}
+\noindent We fine-tune the compact vision-language model Qwen3.5-0.8B with LoRA to transcribe whole paragraphs of modern Czech handwriting, and we measure the effect of the fine-tuning with CER and WER under four levels of synthetic image degradation. As no separate training set was available, we split the 161 paragraphs of the instructor's benchmark test set by page into train, validation and held-out parts. On the held-out pages, the capped CER drops from 42.0\,\% to 30.4\,\% for the original images and by 11--14 points for easy and medium degradation, while the hardest degradation level improves only marginally. The evaluation set is small, and our numbers are not comparable with the instructor's benchmark table.
+\end{abstract}
+
+\section{Task definition}
+The task is \emph{paragraph-level handwritten text recognition} (HTR): given the image of a handwritten paragraph of several lines, output its transcription as plain text. We work with modern Czech cursive handwriting. Reading whole paragraphs avoids a separate line-segmentation step, which is why recent vision-language models (VLMs) are a natural fit for it.
+
+Our original proposal fine-tuned TrOCR \cite{trocr} on printed text lines. Following the instructor's feedback, we replaced it with a modern VLM of about 1B parameters fine-tuned with LoRA \cite{lora}, working at paragraph level on handwriting. The goal of the project is to answer a practical question: \emph{how much does a light fine-tuning improve a small general-purpose VLM on Czech handwriting, and how robust is the result to degraded images?}
+
+\section{Related work}
+\textbf{Line-level HTR and TrOCR.} Classical HTR systems recognise one text line at a time after layout analysis. TrOCR \cite{trocr} is a Transformer encoder--decoder that reads a cropped line image with pre-trained image and text Transformers. At Brno University of Technology, the PERO OCR engines and the CzechHWR data (about 406k annotated Czech handwritten lines) have been used to study writer adaptation and fine-tuning in HTR \cite{kohut1,kohut2}.
+
+\textbf{VLM-based OCR.} A recent alternative is to prompt a vision-language model to transcribe an image directly. The instructor's OCR benchmark \cite{bench} evaluates 42 OCR presets on 161 Czech handwritten paragraphs. In its draft results, PERO models obtain 5.5--6.2\,\% capped fCER, the best generic VLMs 24--26\,\%, and Tesseract 77.8\,\%. Many VLMs loop and write thousands of characters for a short reference, which motivates the capped error measure that we also use.
+
+\textbf{Parameter-efficient fine-tuning.} LoRA \cite{lora} freezes the pre-trained weights and learns low-rank updates, which makes it possible to adapt a ~1B model on a single 15\,GB GPU. Public Czech handwriting data also exist, e.g.\ HaCzech \cite{haczech} (chronicle lines), but we did not use them.
+
+\section{Our solution}
+\subsection{Data}
+We use the paragraph test set prepared for the instructor's benchmark \cite{bench}: 161 paragraph crops from 51 pages of the Brno HWR dataset, each with a line-level PAGE~XML reference. The writers copied printed Czech texts, and the reference is the original printed text. The benchmark documents known reference defects: some handwritten lines are missing from the reference and some crops contain fragments of neighbouring lines. These errors are charged to every model and impose an error floor.
+
+We had no separate training data, so we split the paragraphs \emph{by page} (a page is never in two groups, with a fixed random seed): \textbf{109 training}, \textbf{13 validation} and \textbf{36 held-out} paragraphs. Three paragraphs whose reference contains empty lines or the replacement character U+FFFD were discarded. The writer identity is unknown, so the same writer may appear in several groups.
+
+\subsection{Model and prompt}
+We use Qwen3.5-0.8B \cite{qwen} (about 860\,M parameters including the vision encoder) with the instruction ``\emph{Transcribe the handwritten Czech text in the image. Keep the line breaks. Output only the text.}'' Images are resized so that their longer side is between 768 and 1280 pixels. We decode greedily with a repetition penalty of 1.05 and at most 1000 new tokens.
+
+\subsection{Fine-tuning}
+We apply LoRA (rank 8, $\alpha=16$, dropout 0.05) to all linear layers, which gives 6.67\,M trainable parameters (0.78\,\%). The cross-entropy loss is computed only on the answer tokens. We use AdamW with learning rate $10^{-4}$, batch size 1 with gradient accumulation of 8, and 5 epochs (about 3 minutes per epoch on a Colab T4 GPU). To fit into the 15\,GB of memory we use fp16 autocast, gradient checkpointing and compute the logits only for the answer positions (the first attempts ran out of memory). During training, each image is degraded with probability 0.5 using the easy or medium level below. We keep the epoch with the lowest validation capped CER (epoch 3).
+
+\subsection{How we measure quality}
+We compare the text written by the model with the correct text (the reference) and count the mistakes. We use two standard measures. The \emph{character error rate} (CER) is the percentage of characters that are wrong, missing or extra. The \emph{word error rate} (WER) is the same, but counted in words. Lower is better. For example, if the reference is ``hola mundo'' and the model writes ``hola mundx'', one of 10 characters is wrong (CER 10\,\%) and one of 2 words is wrong (WER 50\,\%). Line breaks are treated as spaces.
+
+Sometimes the model does not stop and keeps writing text that is not in the image. The error can then be far above 100\,\%, and a few such paragraphs would hide how well the model does on all the others. We therefore also report a \emph{capped CER}, in which each paragraph can add at most one error per character of its reference. The capped CER is our main measure. We compute all measures with our own code (using the \texttt{jiwer} library), so they are close to, but not identical to, those of the instructor's benchmark.
+
+To see how well the model copes with worse images, we evaluate the same paragraphs four times: once with the original image and once for each of three artificially degraded versions (Table~\ref{tab:deg}). A degraded version is made by blurring the image, making the ink paler (lower contrast) and adding random speckles (noise). We chose these settings ourselves, without comparing them to real degraded documents. The speckles are the same before and after fine-tuning, so the comparison is fair.
+
+\begin{table}[h]
+\centering
+\caption{Degradation levels. A contrast of 1 means unchanged; lower values make the ink paler.}
+\label{tab:deg}
+\begin{tabular}{lccc}
+\toprule
+Level & Blur (pixels) & Contrast & Noise \\
+\midrule
+Original & none & 1.00 & none \\
+Easy & 0.6 & 0.85 & 5 \\
+Medium & 1.2 & 0.65 & 12 \\
+Hard & 2.0 & 0.45 & 22 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Experiments and results}
+\textbf{Learning during training.} Figure~\ref{fig:res}(a) shows the error on the validation paragraphs: 13 paragraphs that are not used for learning and serve to pick the best version of the model. Before fine-tuning, the capped CER is 38.9\,\%. After the third epoch (one epoch is one pass over all training paragraphs) it is 27.7\,\%. In epochs 4 and 5 it rises slightly (29.0\,\% and 30.1\,\%), perhaps because the model starts to memorise the 109 training paragraphs instead of learning general rules. With only 13 validation paragraphs we cannot be sure. The 27.7\,\% is also a little optimistic, because we picked the epoch that looked best on those same paragraphs.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\linewidth]{fig_results.pdf}
+\caption{(a) Error on the validation paragraphs after each epoch. (b) Capped CER on the unseen pages before and after fine-tuning, for each image quality.}
+\label{fig:res}
+\end{figure}
+
+\textbf{Test on unseen pages.} The real test uses 36 paragraphs from pages that were used neither for learning nor for choosing the best epoch. Table~\ref{tab:res} compares the original model with the fine-tuned one.
+
+\begin{table}[h]
+\centering
+\caption{Unseen pages (36 paragraphs). Errors in \%, lower is better, shown as before $\rightarrow$ after fine-tuning.}
+\label{tab:res}
+\begin{tabular}{lcc}
+\toprule
+Image quality & Capped CER & WER \\
+\midrule
+Original & 42.0 $\rightarrow$ 30.4 & 156.8 $\rightarrow$ 59.5 \\
+Easy & 41.3 $\rightarrow$ 29.7 & 123.5 $\rightarrow$ 59.0 \\
+Medium & 54.4 $\rightarrow$ 40.6 & 190.0 $\rightarrow$ 71.3 \\
+Hard & 66.6 $\rightarrow$ 61.0 & 198.3 $\rightarrow$ 209.6 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{What the results mean.} Fine-tuning clearly helps when the image is original, easy or medium: the capped CER falls by about 12 to 14 points (for the original images, from 42.0\,\% to 30.4\,\%), and the WER falls to about 60--71\,\%. Before fine-tuning the WER is above 100\,\%, because the model often wrote more words than the image contains. In the examples we looked at, it invented plausible-looking Czech words or, with worse images, wrote unrelated text. Fine-tuning mostly removed this problem. The difference between the original and the easy images (less than one point) is too small to mean anything with so few paragraphs.
+
+At the hardest level the image is almost unreadable even for a person. Here the gain is small (capped CER from 66.6\,\% to 61.0\,\%) and the WER does not improve (198.3\,\% to 209.6\,\%). The model still often keeps writing text that is not in the image (its uncapped CER is 164.1\,\%), and this level also took about twice as long to process. So fine-tuning did not make the model reliable for very poor images.
+
+For comparison, the original model on all 161 benchmark paragraphs with unmodified images has a capped CER of 35.8\,\% and a WER of 92.0\,\%. These numbers should not be compared directly with the benchmark table \cite{bench}: we compute the measures differently, we evaluate on a subset, and our model was fine-tuned on pages from the same collection.
+
+\section{Limitations and conclusions}
+\begin{itemize}
+\item \textbf{Training data.} We trained on part of the benchmark's test paragraphs and evaluated on other pages of the same set. Because writers are unknown, writer overlap between train and held-out pages is possible and may make the improvement look larger than for unseen writers.
+\item \textbf{Small sets.} 36 held-out and 13 validation paragraphs make small differences inconclusive, and we ran a single training configuration without hyper-parameter search.
+\item \textbf{Reference quality.} Missing lines and neighbouring-line fragments in the reference affect all results.
+\item \textbf{Degradations.} They are synthetic, uncalibrated and specified in pixels, so the blur is relatively stronger on small crops, and the hard level is almost illegible even for humans. The training augmentation used the same type of degradation as the evaluation, which may favour the fine-tuned model at the easy and medium levels.
+\end{itemize}
+In conclusion, a light LoRA fine-tuning (0.78\,\% of the parameters, 109 paragraphs, about 15 minutes of training) clearly improves a small general VLM on Czech handwritten paragraphs when the images are of original, easy or medium quality, but it does not make the model robust to very degraded images, and it remains far from specialised HTR systems such as PERO in the instructor's benchmark. Natural next steps are more and writer-independent training data (e.g.\ HaCzech), calibrated degradations, a comparison of several training configurations and base models, and a larger evaluation set.
+
+\section{Team contributions}
+The work was divided as planned in our project proposal.
+\begin{itemize}
+\item \textbf{Rubén Granados Ramírez} was responsible for the data. He worked with the 161 handwritten paragraphs and their correct transcriptions, wrote the code that reads them (\texttt{data\_utils.py}), left out the 3 paragraphs whose text could not be used, and divided the rest by page into 109 paragraphs for training, 13 for choosing the best version of the model and 36 for the final test (\texttt{split\_dataset.py}).
+\item \textbf{Pablo Bertos Mateos} was responsible for training and measuring the model. He ran the training on Google Colab (\texttt{train.py}), solved the memory errors that stopped the first attempts so that the model fits in the Colab graphics card, and ran the evaluation before and after training at the four image-quality levels (\texttt{evaluate\_model.py}), which gave the tables of this report.
+\item \textbf{Both members} compared how the results change when the images get worse and wrote this report.
+\end{itemize}
+
+\section{Use of AI tools}
+Parts of this project were written with the help of an AI assistant (Claude, Anthropic). We used it to understand the benchmark results and the PAGE~XML data, to discuss the approach, to write parts of the code (data splitting, LoRA training, evaluation and image degradation scripts), and to help draft this report and the README of the repository. We launched all training and evaluation runs ourselves on Google Colab, and the numbers in this report come from the logs of those runs.
+% TODO (authors): state precisely which parts of the code and of the report you wrote or modified yourselves,
+% and add the URL of the public Git repository in the first section.
+
+\begin{thebibliography}{9}\small
+\bibitem{trocr} M.\ Li et al. \emph{TrOCR: Transformer-based Optical Character Recognition with Pre-trained Models.} AAAI, 2023.
+\bibitem{lora} E.\ J.\ Hu et al. \emph{LoRA: Low-Rank Adaptation of Large Language Models.} ICLR, 2022.
+\bibitem{kohut1} J.\ Kohút et al. \emph{Towards Writing Style Adaptation in Handwriting Recognition.} arXiv:2302.06318, 2023.
+\bibitem{kohut2} \emph{Fine-tuning Is a Surprisingly Effective Domain Adaptation Baseline in Handwriting Recognition.} arXiv:2302.06308, 2023.
+\bibitem{bench} M.\ Hradiš. \emph{ocr\_benchmarking}, Brno HWR paragraph benchmark (draft pull request \#145). \url{https://github.com/michal-hradis/ocr_benchmarking}, accessed December 2026.
+\bibitem{qwen} Qwen Team. \emph{Qwen3.5-0.8B}, model card. \url{https://huggingface.co/Qwen/Qwen3.5-0.8B}.
+\bibitem{haczech} Š.\ Procházka, M.\ Straka. \emph{HaCzech: Dataset of Handwritten Czech.} LINDAT/CLARIAH-CZ, 2021. \url{http://hdl.handle.net/11234/1-3739}.
+\end{thebibliography}
+\end{document}
